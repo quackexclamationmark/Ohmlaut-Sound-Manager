@@ -11,90 +11,118 @@ namespace Xenia.ColorPicker.Core.Parts.LowerPanel
 
         private TMP_InputField inputField;
         private IEnumerator currentCoroutine = null;
-        private bool textSetHere = false;
 
         private void Awake()
         {
             inputField = GetComponent<TMP_InputField>();
 
-            inputField.contentType = TMPro.TMP_InputField.ContentType.Alphanumeric;
+            inputField.contentType = TMP_InputField.ContentType.Alphanumeric;
             inputField.characterLimit = 6;
             inputField.onValueChanged.AddListener(Validate);
+            inputField.onEndEdit.AddListener(OnEndEdit);
             colorPicker.ColorChangedInternal += ColorChanged;
+        }
+
+        private void OnEnable()
+        {
+            RefreshText();
+        }
+
+        private void OnDisable()
+        {
+            currentCoroutine = null;
+        }
+
+        private void OnDestroy()
+        {
+            if (inputField != null)
+            {
+                inputField.onValueChanged.RemoveListener(Validate);
+                inputField.onEndEdit.RemoveListener(OnEndEdit);
+            }
+
+            if (colorPicker != null)
+                colorPicker.ColorChangedInternal -= ColorChanged;
         }
 
         public void Validate(string input)
         {
-            if (textSetHere)
-            {
-                textSetHere = false;
-                return;
-            }
-
-            if (input.Equals(string.Empty))
+            if (string.IsNullOrEmpty(input))
             {
                 SetTextOnLoseFocus();
                 return;
             }
 
+            string hex = Filter(input);
+
+            if (hex != input)
+                inputField.SetTextWithoutNotify(hex);
+
+            if (hex.Length != 6)
+                return;
+
+            if (ColorUtility.TryParseHtmlString("#" + hex, out Color color))
+                colorPicker.CurrentColorHSV = color;
+
+            SetTextOnLoseFocus();
+        }
+
+        private void OnEndEdit(string input)
+        {
+            string hex = Filter(input);
+
+            if (hex.Length == 3 && ColorUtility.TryParseHtmlString("#" + hex, out Color color))
+                colorPicker.CurrentColorHSV = color;
+
+            SetTextOnLoseFocus();
+        }
+
+        private static string Filter(string input)
+        {
             StringBuilder builder = new StringBuilder(6);
 
-            foreach (var ch in input)
+            foreach (char ch in input)
             {
-                char temp = ch;
+                char c = char.ToUpperInvariant(ch);
 
-                if (char.IsLower(ch))
-                    temp = char.ToUpper(ch);
-
-                if ((temp >= '0' && temp <= '9') || (temp >= 'A' && temp <= 'F'))
-                    builder.Append(temp);
+                if ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F'))
+                    builder.Append(c);
 
                 if (builder.Length == 6)
                     break;
             }
 
-            SetTextImmediate(builder.ToString());
-
-            builder.Clear().Append("#");
-
-            string text = inputField.text;
-
-            if (text.Length == 3 || text.Length == 4)
-                builder.Append(text.Substring(0, 3));
-            else if (input.Length == 6)
-                builder.Append(text);
-            else
-                return;
-
-            Color color;
-
-            if (ColorUtility.TryParseHtmlString(builder.ToString(), out color))
-                colorPicker.CurrentColorHSV = color;
-
-
-            SetTextOnLoseFocus();
+            return builder.ToString();
         }
 
-        private void SetTextImmediate(string text)
+        private void RefreshText()
         {
-            CancelCoroutine();
-            textSetHere = true;
-            inputField.text = text;
+            if (inputField == null || colorPicker == null) return;
+
+            inputField.SetTextWithoutNotify(ColorUtility.ToHtmlStringRGB(colorPicker.CurrentColor));
         }
 
         private void SetTextOnLoseFocus()
         {
             CancelCoroutine();
-            StartCoroutine(currentCoroutine = SetText());
 
-            IEnumerator SetText()
+            if (!isActiveAndEnabled)
             {
-                while (inputField.isFocused)
-                    yield return null;
-
-                textSetHere = true;
-                inputField.text = ColorUtility.ToHtmlStringRGB(colorPicker.CurrentColor);
+                RefreshText();
+                return;
             }
+
+            currentCoroutine = SetText();
+            StartCoroutine(currentCoroutine);
+        }
+
+        private IEnumerator SetText()
+        {
+            while (inputField.isFocused)
+                yield return null;
+
+            currentCoroutine = null;
+            RefreshText();
         }
 
         private void CancelCoroutine()
@@ -105,7 +133,6 @@ namespace Xenia.ColorPicker.Core.Parts.LowerPanel
                 currentCoroutine = null;
             }
         }
-
 
         public void ColorChanged(object sender, ColorChangedEventArgs e)
         {

@@ -189,6 +189,8 @@ MonoBehaviour:
       m_LigatureGlyphID: 179
     - m_ComponentGlyphIDs: 3600000004010000
       m_LigatureGlyphID: 107
+    - m_ComponentGlyphIDs: 4100000007010000
+      m_LigatureGlyphID: 249
     m_GlyphPairAdjustmentRecords:
     - m_FirstAdjustmentRecord:
         m_GlyphIndex: 187

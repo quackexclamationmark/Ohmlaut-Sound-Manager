@@ -16,9 +16,10 @@ public class ColorManager : MonoBehaviour
 
     public static ColorManager Instance { get; private set; }
 
-    private static readonly List<ColorManager> All = new List<ColorManager>();
+    private static readonly HashSet<ColorManager> Registry = new HashSet<ColorManager>();
     private static Color currentColor;
     private static bool hasColor;
+    private static bool initialized;
 
     public static event Action<Color> ThemeColorChanged;
     public static bool HasColor => hasColor;
@@ -39,44 +40,45 @@ public class ColorManager : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()
     {
-        All.Clear();
+        Registry.Clear();
         hasColor = false;
+        initialized = false;
         Instance = null;
     }
 
     private void Awake()
     {
-        image = GetComponent<Image>();
-        text = GetComponent<TMP_Text>();
+        CacheComponents();
 
-        if (colorPicker != null)
+        if (colorPicker != null && Instance == null)
             Instance = this;
     }
 
     private void OnEnable()
     {
-        All.Add(this);
+        Registry.Add(this);
 
         if (hasColor)
             ApplyToSelf(currentColor);
-    }
-
-    private void OnDisable()
-    {
-        All.Remove(this);
     }
 
     private void Start()
     {
         if (colorPicker == null) return;
 
-        string hex = LoadHex();
+        RegisterAll();
 
-        if (!ColorUtility.TryParseHtmlString(hex, out Color c))
-            ColorUtility.TryParseHtmlString(DefaultHex, out c);
+        if (!initialized)
+        {
+            initialized = true;
 
-        ApplyRGB(c);
-        AssignToPicker(c);
+            if (!ColorUtility.TryParseHtmlString(LoadHex(), out Color c))
+                ColorUtility.TryParseHtmlString(DefaultHex, out c);
+
+            ApplyRGB(c);
+        }
+
+        AssignToPicker(currentColor);
 
         colorPicker.ColorPreview.AddListener(OnPickerColor);
         colorPicker.ColorChanged.AddListener(OnPickerColor);
@@ -84,14 +86,16 @@ public class ColorManager : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (Instance != this) return;
+        Registry.Remove(this);
 
-        Instance = null;
+        if (colorPicker != null)
+        {
+            colorPicker.ColorPreview.RemoveListener(OnPickerColor);
+            colorPicker.ColorChanged.RemoveListener(OnPickerColor);
+        }
 
-        if (colorPicker == null) return;
-
-        colorPicker.ColorPreview.RemoveListener(OnPickerColor);
-        colorPicker.ColorChanged.RemoveListener(OnPickerColor);
+        if (Instance == this)
+            Instance = null;
     }
 
     private void OnApplicationQuit()
@@ -117,10 +121,21 @@ public class ColorManager : MonoBehaviour
 
     public void ApplyColorOnly(Color color)
     {
+        ApplyToSelf(color);
+    }
+
+    private static void RegisterAll()
+    {
+        ColorManager[] found = FindObjectsByType<ColorManager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+
+        foreach (ColorManager manager in found)
+            Registry.Add(manager);
+    }
+
+    private void CacheComponents()
+    {
         if (image == null) image = GetComponent<Image>();
         if (text == null) text = GetComponent<TMP_Text>();
-
-        ApplyToSelf(color);
     }
 
     private void AssignToPicker(Color c)
@@ -154,7 +169,9 @@ public class ColorManager : MonoBehaviour
         currentColor = newColor;
         hasColor = true;
 
-        foreach (ColorManager target in All)
+        Registry.RemoveWhere(target => target == null);
+
+        foreach (ColorManager target in Registry)
             target.ApplyToSelf(newColor);
 
         ThemeColorChanged?.Invoke(newColor);
@@ -162,6 +179,9 @@ public class ColorManager : MonoBehaviour
 
     private void ApplyToSelf(Color color)
     {
+        if (image == null && text == null)
+            CacheComponents();
+
         if (image != null)
         {
             color.a = image.color.a;

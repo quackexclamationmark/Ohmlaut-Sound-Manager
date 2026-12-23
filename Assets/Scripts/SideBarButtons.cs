@@ -13,10 +13,14 @@ public class SideBarButtons : MonoBehaviour
         public Button button;
         public GameObject panel;
         public float indicatorY;
+        public bool hideColorPicker;
         [NonSerialized] public RectScaleOnHover hover;
     }
 
     [SerializeField] private List<Entry> entries = new List<Entry>();
+
+    [Header("Color Picker")]
+    [SerializeField] private GameObject colorPicker;
 
     [Header("Indicateur")]
     [SerializeField] private RectTransform indicator;
@@ -27,6 +31,7 @@ public class SideBarButtons : MonoBehaviour
     [SerializeField] private int startIndex;
 
     private UnityAction[] actions;
+    private CanvasGroup pickerGroup;
     private int activeIndex = -1;
     private float targetY;
 
@@ -51,6 +56,17 @@ public class SideBarButtons : MonoBehaviour
         {
             if (entry.button != null)
                 entry.hover = entry.button.GetComponentInChildren<RectScaleOnHover>(true);
+        }
+
+        if (colorPicker != null)
+        {
+            if (!colorPicker.activeSelf)
+                colorPicker.SetActive(true);
+
+            pickerGroup = colorPicker.GetComponent<CanvasGroup>();
+
+            if (pickerGroup == null)
+                pickerGroup = colorPicker.AddComponent<CanvasGroup>();
         }
     }
 
@@ -136,5 +152,16 @@ public class SideBarButtons : MonoBehaviour
             if (entry.hover != null)
                 entry.hover.SetLocked(active);
         }
+
+        SetPickerVisible(!entries[index].hideColorPicker);
+    }
+
+    private void SetPickerVisible(bool visible)
+    {
+        if (pickerGroup == null) return;
+
+        pickerGroup.alpha = visible ? 1f : 0f;
+        pickerGroup.interactable = visible;
+        pickerGroup.blocksRaycasts = visible;
     }
 }
